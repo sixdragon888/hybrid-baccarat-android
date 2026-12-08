@@ -7,6 +7,9 @@ on:
     branches:
       - main
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -15,114 +18,124 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Java
+      - name: Setup Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.7'
-
       - name: Extract Android project
+        shell: bash
         run: |
           mkdir -p extracted
-          echo "Mencari ZIP proyek Android..."
 
-          ZIP=$(find . -maxdepth 3 -type f -iname '*Android*Project*.zip' ! -path './.git/*' -print -quit)
+          ZIP=$(find . -maxdepth 3 -type f -iname '*v2*.zip' -print -quit)
 
           if [ -z "$ZIP" ]; then
-            echo "ZIP proyek Android tidak ditemukan."
-            echo "Daftar file ZIP di repository:"
-            find . -type f -iname '*.zip' ! -path './.git/*'
+            ZIP=$(find . -maxdepth 3 -type f -iname '*.zip' -print -quit)
+          fi
+
+          if [ -z "$ZIP" ]; then
+            echo "File ZIP proyek Android tidak ditemukan."
             exit 1
           fi
 
           echo "ZIP ditemukan: $ZIP"
-          unzip "$ZIP" -d extracted
+          unzip -o "$ZIP" -d extracted
 
       - name: Locate Android project
+        id: locate
+        shell: bash
         run: |
-          PROJECT_DIR=$(dirname "$(find extracted -type f \( -name settings.gradle -o -name settings.gradle.kts \) -print -quit)")
+          PROJECT_FILE=$(find extracted -maxdepth 6 \
+            \( -name settings.gradle -o -name settings.gradle.kts \) \
+            -type f -print -quit)
 
-          if [ -z "$PROJECT_DIR" ] || [ "$PROJECT_DIR" = "." ]; then
-            echo "Folder proyek Android tidak ditemukan."
-            find extracted -maxdepth 4 -type f
+          if [ -z "$PROJECT_FILE" ]; then
+            echo "File settings.gradle tidak ditemukan."
+            find extracted -maxdepth 5 -type f
             exit 1
           fi
 
-          echo "$PROJECT_DIR" > project_dir.txt
+          PROJECT_DIR=$(dirname "$PROJECT_FILE")
+
+          echo "project_dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
           echo "Proyek ditemukan di: $PROJECT_DIR"
 
       - name: Align Java and Kotlin targets
+        shell: bash
+        working-directory: ${{ steps.locate.outputs.project_dir }}
         run: |
-          PROJECT_DIR=$(cat project_dir.txt)
-          cd "$PROJECT_DIR"
-
           python3 - <<'PY'
           from pathlib import Path
           import re
 
           p = Path("app/build.gradle")
+
+          if not p.exists():
+              p = Path("app/build.gradle.kts")
+
           if not p.exists():
               raise SystemExit("app/build.gradle tidak ditemukan")
 
           s = p.read_text()
 
-          if "compileOptions {" not in s:
-              s = s.replace(
-                  "defaultConfig {",
-                  """compileOptions {
-                      sourceCompatibility JavaVersion.VERSION_17
-                      targetCompatibility JavaVersion.VERSION_17
-                  }
+          s = s.replace(
+              "JavaVersion.VERSION_1_8",
+              "JavaVersion.VERSION_17"
+          )
 
-                  defaultConfig {""",
-                  1
+          s = s.replace(
+              'jvmTarget = "1.8"',
+              'jvmTarget = "17"'
+          )
+
+          s = s.replace(
+              "jvmTarget = '1.8'",
+              "jvmTarget = '17'"
+          )
+
+          if "compileOptions" not in s:
+              s = re.sub(
+                  r'android\s*\{',
+                  """android {
+              compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_17
+                  targetCompatibility JavaVersion.VERSION_17
+              }
+          """,
+                  s,
+                  count=1
               )
 
-          s = re.sub(
-              r"sourceCompatibility\s+.*",
-              "sourceCompatibility JavaVersion.VERSION_17",
-              s
-          )
-          s = re.sub(
-              r"targetCompatibility\s+.*",
-              "targetCompatibility JavaVersion.VERSION_17",
-              s
-          )
-
-          if "kotlinOptions {" not in s:
-              s += """
-          
-          kotlinOptions {
-              jvmTarget = '17'
-          }
-          """
-          else:
+          if "kotlinOptions" not in s and "build.gradle.kts" not in str(p):
               s = re.sub(
-                  r"jvmTarget\s*=\s*['\"].*?['\"]",
-                  "jvmTarget = '17'",
-                  s
+                  r'android\s*\{',
+                  """android {
+              kotlinOptions {
+                  jvmTarget = '17'
+              }
+          """,
+                  s,
+                  count=1
               )
 
           p.write_text(s)
-          print("Target Java dan Kotlin disesuaikan ke versi 17.")
+          print("Target Java/Kotlin disesuaikan ke Java 17")
           PY
 
-            - name: Build APK
-        run: |
-          PROJECT_DIR=$(cat project_dir.txt)
-          cd "$PROJECT_DIR"
+      - name: Build APK
+        uses: gradle/gradle-build-action@v3
+        with:
+          gradle-version: '8.7'
+          arguments: assembleDebug --no-daemon
+          build-root-directory: ${{ steps.locate.outputs.project_dir }}
 
-          echo "Memulai build APK..."
-          gradle --no-daemon assembleDebug
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Hybrid-Baccarat-20-Engine-APK
-          path: extracted/**/build/outputs/apk/debug/*.apk
+          name: Hybrid-Baccarat-APK
+          path: ${{ steps.locate.outputs.project_dir }}/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+          retention-days: 7
           
