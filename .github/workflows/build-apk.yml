@@ -22,9 +22,11 @@ jobs:
           gradle-version: '8.7'
 
       - name: Extract Android project
-        run: |
+                run: |
           mkdir extracted
-          unzip "Hybrid_Baccarat_20_Engine_Android_Project_v2_2.zip" -d extracted
+          ZIP=$(find . -maxdepth 2 -type f -iname '*v2_2*.zip' -print -quit)
+          test -n "$ZIP"
+          unzip "$ZIP" -d extracted
 
       - name: Align Java and Kotlin targets
         run: |
