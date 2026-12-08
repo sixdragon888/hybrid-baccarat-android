@@ -24,7 +24,7 @@ jobs:
       - name: Extract Android project
         run: |
           mkdir extracted
-          unzip "$(find . -maxdepth 1 -name '*.zip' -print -quit)" -d extracted
+          unzip "Hybrid_Baccarat_20_Engine_Android_Project_v2.zip" -d extracted
 
       - name: Align Java and Kotlin targets
         run: |
