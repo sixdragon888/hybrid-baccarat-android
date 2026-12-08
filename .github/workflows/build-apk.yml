@@ -112,19 +112,13 @@ jobs:
           print("Target Java dan Kotlin disesuaikan ke versi 17.")
           PY
 
-      - name: Build APK
+            - name: Build APK
         run: |
           PROJECT_DIR=$(cat project_dir.txt)
           cd "$PROJECT_DIR"
 
-          if [ ! -f gradlew ]; then
-            echo "Gradle wrapper tidak ditemukan."
-            exit 1
-          fi
-
-          chmod +x gradlew
-          ./gradlew --no-daemon assembleDebug
-
+          echo "Memulai build APK..."
+          gradle --no-daemon assembleDebug
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
