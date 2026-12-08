@@ -26,6 +26,32 @@ jobs:
           mkdir extracted
           unzip "$(find . -maxdepth 1 -name '*.zip' -print -quit)" -d extracted
 
+      - name: Align Java and Kotlin targets
+        run: |
+          cd extracted/HybridBaccaratAndroid
+          python3 - <<'PY'
+          from pathlib import Path
+
+          p = Path("app/build.gradle")
+          s = p.read_text()
+
+          s = s.replace(
+              "    defaultConfig {",
+              """    compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_17
+                  targetCompatibility JavaVersion.VERSION_17
+              }
+
+              kotlinOptions {
+                  jvmTarget = '17'
+              }
+
+              defaultConfig {"""
+          )
+
+          p.write_text(s)
+          PY
+
       - name: Build APK
         run: |
           cd extracted/HybridBaccaratAndroid
