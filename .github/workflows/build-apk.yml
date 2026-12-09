@@ -1,5 +1,5 @@
 
-name: Build Android APK
+name: Build Hybrid Baccarat APK V2.3
 
 on:
   workflow_dispatch:
@@ -24,118 +24,25 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Extract Android project
-        shell: bash
-        run: |
-          mkdir -p extracted
-
-          ZIP=$(find . -maxdepth 3 -type f -iname '*v2*.zip' -print -quit)
-
-          if [ -z "$ZIP" ]; then
-            ZIP=$(find . -maxdepth 3 -type f -iname '*.zip' -print -quit)
-          fi
-
-          if [ -z "$ZIP" ]; then
-            echo "File ZIP proyek Android tidak ditemukan."
-            exit 1
-          fi
-
-          echo "ZIP ditemukan: $ZIP"
-          unzip -o "$ZIP" -d extracted
-
-      - name: Locate Android project
-        id: locate
-        shell: bash
-        run: |
-          PROJECT_FILE=$(find extracted -maxdepth 6 \
-            \( -name settings.gradle -o -name settings.gradle.kts \) \
-            -type f -print -quit)
-
-          if [ -z "$PROJECT_FILE" ]; then
-            echo "File settings.gradle tidak ditemukan."
-            find extracted -maxdepth 5 -type f
-            exit 1
-          fi
-
-          PROJECT_DIR=$(dirname "$PROJECT_FILE")
-
-          echo "project_dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
-          echo "Proyek ditemukan di: $PROJECT_DIR"
-
-      - name: Align Java and Kotlin targets
-        shell: bash
-        working-directory: ${{ steps.locate.outputs.project_dir }}
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          import re
-
-          p = Path("app/build.gradle")
-
-          if not p.exists():
-              p = Path("app/build.gradle.kts")
-
-          if not p.exists():
-              raise SystemExit("app/build.gradle tidak ditemukan")
-
-          s = p.read_text()
-
-          s = s.replace(
-              "JavaVersion.VERSION_1_8",
-              "JavaVersion.VERSION_17"
-          )
-
-          s = s.replace(
-              'jvmTarget = "1.8"',
-              'jvmTarget = "17"'
-          )
-
-          s = s.replace(
-              "jvmTarget = '1.8'",
-              "jvmTarget = '17'"
-          )
-
-          if "compileOptions" not in s:
-              s = re.sub(
-                  r'android\s*\{',
-                  """android {
-              compileOptions {
-                  sourceCompatibility JavaVersion.VERSION_17
-                  targetCompatibility JavaVersion.VERSION_17
-              }
-          """,
-                  s,
-                  count=1
-              )
-
-          if "kotlinOptions" not in s and "build.gradle.kts" not in str(p):
-              s = re.sub(
-                  r'android\s*\{',
-                  """android {
-              kotlinOptions {
-                  jvmTarget = '17'
-              }
-          """,
-                  s,
-                  count=1
-              )
-
-          p.write_text(s)
-          print("Target Java/Kotlin disesuaikan ke Java 17")
-          PY
-
-      - name: Build APK
-        uses: gradle/gradle-build-action@v3
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
-          arguments: assembleDebug --no-daemon
-          build-root-directory: ${{ steps.locate.outputs.project_dir }}
+
+      - name: Extract V2.3 source
+        run: |
+          mkdir -p project
+          unzip -o HYBRID_BACCARAT_SOURCE_V2_3_ENSEMBLE_FIX.zip -d project
+
+      - name: Build APK
+        working-directory: project
+        run: gradle --no-daemon assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Hybrid-Baccarat-APK
-          path: ${{ steps.locate.outputs.project_dir }}/app/build/outputs/apk/debug/*.apk
+          name: HYBRID-BACCARAT-APK-V2-3
+          path: project/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 7
           
