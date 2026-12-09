@@ -1,5 +1,5 @@
 
-name: Build Hybrid Baccarat V3.1 FULL
+name: Build Hybrid Baccarat V3.2 BIG ROAD
 
 on:
   workflow_dispatch:
@@ -29,13 +29,13 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      - name: Extract V3.1 FULL source
+      - name: Extract V3.2 BIG ROAD
         shell: bash
         run: |
-          ZIP_FILE="HYBRID_BACCARAT_SOURCE_V3_1_SELECTOR_STATS_FIXED.zip"
+          ZIP_FILE="HYBRID_BACCARAT_SOURCE_V3_2_BIG_ROAD.zip"
 
           if [ ! -s "$ZIP_FILE" ]; then
-            echo "ERROR: ZIP V3.1 tidak ditemukan atau kosong"
+            echo "ERROR: ZIP V3.2 tidak ditemukan atau kosong."
             exit 1
           fi
 
@@ -44,9 +44,20 @@ jobs:
 
           PROJECT_DIR="source/HybridBaccaratAndroid"
 
-          test -f "$PROJECT_DIR/settings.gradle"
-          test -f "$PROJECT_DIR/app/build.gradle"
-          test -f "$PROJECT_DIR/app/src/main/assets/index.html"
+          if [ ! -f "$PROJECT_DIR/settings.gradle" ]; then
+            echo "ERROR: settings.gradle tidak ditemukan."
+            exit 1
+          fi
+
+          if [ ! -f "$PROJECT_DIR/app/build.gradle" ]; then
+            echo "ERROR: app/build.gradle tidak ditemukan."
+            exit 1
+          fi
+
+          if [ ! -f "$PROJECT_DIR/app/src/main/assets/index.html" ]; then
+            echo "ERROR: index.html tidak ditemukan."
+            exit 1
+          fi
 
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
@@ -74,6 +85,7 @@ jobs:
               s = s.replace("android {", "android {" + block, 1)
 
           p.write_text(s)
+          print("Java dan Kotlin target 17 siap.")
           PY
 
       - name: Build Android APK
@@ -85,7 +97,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: HYBRID-BACCARAT-V3-1-FULL-APK
+          name: HYBRID-BACCARAT-V3-2-BIG-ROAD-APK
           path: source/HybridBaccaratAndroid/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           
