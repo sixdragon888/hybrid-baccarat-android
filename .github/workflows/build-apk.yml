@@ -1,5 +1,5 @@
 
-name: Build Hybrid Baccarat APK V2.3
+name: Build Hybrid Baccarat V3.0 FULL
 
 on:
   workflow_dispatch:
@@ -24,117 +24,48 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Setup Gradle
+      - name: Setup Gradle 8.7
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
 
-      - name: Extract Android source ZIP
+      - name: Extract V3.0 FULL source
         shell: bash
         run: |
-          mkdir -p project
+          ZIP_FILE="HYBRID_BACCARAT_SOURCE_V3_0_FULL.zip"
 
-          ZIP_FILE=$(find . -maxdepth 2 -type f -iname '*.zip' \
-            ! -path './.git/*' | head -n 1)
-
-          if [ -z "$ZIP_FILE" ]; then
-            echo "File ZIP sumber Android tidak ditemukan."
+          if [ ! -s "$ZIP_FILE" ]; then
+            echo "ERROR: ZIP V3.0 FULL tidak ditemukan atau kosong."
             exit 1
           fi
 
-          echo "Menggunakan file: $ZIP_FILE"
-          unzip -o "$ZIP_FILE" -d project
+          mkdir -p source
+          unzip -q "$ZIP_FILE" -d source
 
-      - name: Locate Android project
-        shell: bash
-        run: |
-          APP_GRADLE=$(find project -type f \
-            -path '*/app/build.gradle' -print -quit)
+          PROJECT_DIR="source/HybridBaccaratAndroid"
 
-          if [ -z "$APP_GRADLE" ]; then
-            echo "app/build.gradle tidak ditemukan."
-            find project -maxdepth 5 -type f
+          if [ ! -f "$PROJECT_DIR/settings.gradle" ]; then
+            echo "ERROR: Struktur proyek Android tidak ditemukan."
             exit 1
           fi
 
-          PROJECT_DIR=$(dirname "$(dirname "$APP_GRADLE")")
+          if [ ! -f "$PROJECT_DIR/app/src/main/assets/index.html" ]; then
+            echo "ERROR: index.html tidak ditemukan."
+            exit 1
+          fi
 
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
-          echo "Proyek ditemukan: $PROJECT_DIR"
 
-      - name: Fix Java and Kotlin JVM targets
+      - name: Build Android APK
         shell: bash
         run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          import re
-          import os
-
-          root = Path(os.environ["PROJECT_DIR"])
-          gradle_file = root / "app" / "build.gradle"
-
-          if not gradle_file.exists():
-              raise SystemExit("app/build.gradle tidak ditemukan")
-
-          s = gradle_file.read_text()
-
-          compile_block = """compileOptions {
-                  sourceCompatibility JavaVersion.VERSION_17
-                  targetCompatibility JavaVersion.VERSION_17
-              }"""
-
-          kotlin_block = """kotlinOptions {
-                  jvmTarget = '17'
-              }"""
-
-          if re.search(r'compileOptions\s*\{', s):
-              s = re.sub(
-                  r'compileOptions\s*\{[^}]*\}',
-                  compile_block,
-                  s,
-                  count=1,
-                  flags=re.S
-              )
-          else:
-              s = re.sub(
-                  r'android\s*\{',
-                  'android {\n    ' + compile_block,
-                  s,
-                  count=1
-              )
-
-          if re.search(r'kotlinOptions\s*\{', s):
-              s = re.sub(
-                  r'kotlinOptions\s*\{[^}]*\}',
-                  kotlin_block,
-                  s,
-                  count=1,
-                  flags=re.S
-              )
-          else:
-              s = re.sub(
-                  r'android\s*\{',
-                  'android {\n    ' + kotlin_block,
-                  s,
-                  count=1
-              )
-
-          gradle_file.write_text(s)
-          print("Target Java dan Kotlin disamakan ke 17.")
-          PY
-
-      - name: Build APK
-        shell: bash
-        run: |
-          gradle -p "$PROJECT_DIR" \
-            --no-daemon \
-            assembleDebug
+          cd "$PROJECT_DIR"
+          gradle --no-daemon assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: HYBRID-BACCARAT-APK-V2-3
-          path: project/**/app/build/outputs/apk/debug/*.apk
+          name: HYBRID-BACCARAT-V3-FULL-APK
+          path: source/HybridBaccaratAndroid/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
-          retention-days: 7
           
