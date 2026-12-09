@@ -17,21 +17,65 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Find and extract V4.3 source
+      - name: Extract V4.3 source
         shell: bash
         run: |
           ZIP_FILE="$(find . -maxdepth 1 -type f -name 'HYBRID_BACCARAT_V43_FINAL_SOURCE*.zip' | head -n 1)"
+
           if [ -z "$ZIP_FILE" ]; then
-            echo "V4.3 source ZIP not found"
+            echo "ERROR: V4.3 source ZIP not found"
             exit 1
           fi
+
           mkdir -p /tmp/hybrid-v43
           unzip -q "$ZIP_FILE" -d /tmp/hybrid-v43
+
           SOURCE_DIR="/tmp/hybrid-v43/HybridBaccaratAndroid"
+
           test -f "$SOURCE_DIR/app/build.gradle"
           test -f "$SOURCE_DIR/app/src/main/assets/index.html"
+
           cp -a "$SOURCE_DIR/." .
+
           echo "V4.3 source extracted successfully"
+
+      - name: Fix Java and Kotlin compatibility
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          p = Path("app/build.gradle")
+          s = p.read_text()
+
+          if "sourceCompatibility JavaVersion.VERSION_17" not in s:
+              s = s.replace(
+                  "android {",
+                  """android {
+              compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_17
+                  targetCompatibility JavaVersion.VERSION_17
+              }
+          """,
+                  1
+              )
+
+          if "jvmTarget = '17'" not in s:
+              marker = "android {"
+              pos = s.find(marker)
+              if pos == -1:
+                  raise SystemExit("android block not found")
+
+              start = pos + len(marker)
+              s = s[:start] + """
+              kotlinOptions {
+                  jvmTarget = '17'
+              }
+          """ + s[start:]
+
+          p.write_text(s)
+          print("Java and Kotlin targets set to 17")
+          PY
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
