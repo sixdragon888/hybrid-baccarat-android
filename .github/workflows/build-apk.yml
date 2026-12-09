@@ -1,5 +1,5 @@
 
-name: Build Hybrid Baccarat V3.0 FULL
+name: Build Hybrid Baccarat V3.0 FULL FIX
 
 on:
   workflow_dispatch:
@@ -19,12 +19,12 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Setup Java 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Setup Gradle 8.7
+      - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
@@ -33,28 +33,37 @@ jobs:
         shell: bash
         run: |
           ZIP_FILE="HYBRID_BACCARAT_SOURCE_V3_0_FULL.zip"
-
-          if [ ! -s "$ZIP_FILE" ]; then
-            echo "ERROR: ZIP V3.0 FULL tidak ditemukan atau kosong."
-            exit 1
-          fi
-
+          test -s "$ZIP_FILE"
           mkdir -p source
           unzip -q "$ZIP_FILE" -d source
+          echo "PROJECT_DIR=source/HybridBaccaratAndroid" >> "$GITHUB_ENV"
 
-          PROJECT_DIR="source/HybridBaccaratAndroid"
+      - name: Configure Java and Kotlin 17
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
 
-          if [ ! -f "$PROJECT_DIR/settings.gradle" ]; then
-            echo "ERROR: Struktur proyek Android tidak ditemukan."
-            exit 1
-          fi
+          p = Path("source/HybridBaccaratAndroid/app/build.gradle")
+          s = p.read_text()
 
-          if [ ! -f "$PROJECT_DIR/app/src/main/assets/index.html" ]; then
-            echo "ERROR: index.html tidak ditemukan."
-            exit 1
-          fi
+          block = """
+              compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_17
+                  targetCompatibility JavaVersion.VERSION_17
+              }
 
-          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+              kotlinOptions {
+                  jvmTarget = '17'
+              }
+          """
+
+          if "compileOptions" not in s:
+              s = s.replace("android {", "android {" + block, 1)
+
+          p.write_text(s)
+          print("Java dan Kotlin diatur ke target 17")
+          PY
 
       - name: Build Android APK
         shell: bash
