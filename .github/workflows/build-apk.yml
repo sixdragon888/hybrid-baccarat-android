@@ -29,20 +29,112 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      - name: Extract V2.3 source
+      - name: Extract Android source ZIP
+        shell: bash
         run: |
           mkdir -p project
-          unzip -o HYBRID_BACCARAT_SOURCE_V2_3_ENSEMBLE_FIX.zip -d project
+
+          ZIP_FILE=$(find . -maxdepth 2 -type f -iname '*.zip' \
+            ! -path './.git/*' | head -n 1)
+
+          if [ -z "$ZIP_FILE" ]; then
+            echo "File ZIP sumber Android tidak ditemukan."
+            exit 1
+          fi
+
+          echo "Menggunakan file: $ZIP_FILE"
+          unzip -o "$ZIP_FILE" -d project
+
+      - name: Locate Android project
+        shell: bash
+        run: |
+          APP_GRADLE=$(find project -type f \
+            -path '*/app/build.gradle' -print -quit)
+
+          if [ -z "$APP_GRADLE" ]; then
+            echo "app/build.gradle tidak ditemukan."
+            find project -maxdepth 5 -type f
+            exit 1
+          fi
+
+          PROJECT_DIR=$(dirname "$(dirname "$APP_GRADLE")")
+
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+          echo "Proyek ditemukan: $PROJECT_DIR"
+
+      - name: Fix Java and Kotlin JVM targets
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          import os
+
+          root = Path(os.environ["PROJECT_DIR"])
+          gradle_file = root / "app" / "build.gradle"
+
+          if not gradle_file.exists():
+              raise SystemExit("app/build.gradle tidak ditemukan")
+
+          s = gradle_file.read_text()
+
+          compile_block = """compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_17
+                  targetCompatibility JavaVersion.VERSION_17
+              }"""
+
+          kotlin_block = """kotlinOptions {
+                  jvmTarget = '17'
+              }"""
+
+          if re.search(r'compileOptions\s*\{', s):
+              s = re.sub(
+                  r'compileOptions\s*\{[^}]*\}',
+                  compile_block,
+                  s,
+                  count=1,
+                  flags=re.S
+              )
+          else:
+              s = re.sub(
+                  r'android\s*\{',
+                  'android {\n    ' + compile_block,
+                  s,
+                  count=1
+              )
+
+          if re.search(r'kotlinOptions\s*\{', s):
+              s = re.sub(
+                  r'kotlinOptions\s*\{[^}]*\}',
+                  kotlin_block,
+                  s,
+                  count=1,
+                  flags=re.S
+              )
+          else:
+              s = re.sub(
+                  r'android\s*\{',
+                  'android {\n    ' + kotlin_block,
+                  s,
+                  count=1
+              )
+
+          gradle_file.write_text(s)
+          print("Target Java dan Kotlin disamakan ke 17.")
+          PY
 
       - name: Build APK
-        working-directory: project
-        run: gradle --no-daemon assembleDebug
+        shell: bash
+        run: |
+          gradle -p "$PROJECT_DIR" \
+            --no-daemon \
+            assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: HYBRID-BACCARAT-APK-V2-3
-          path: project/app/build/outputs/apk/debug/app-debug.apk
+          path: project/**/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 7
           
