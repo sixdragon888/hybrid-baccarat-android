@@ -1,11 +1,11 @@
 
-name: Gemini Ensemble Test
+name: Gemini Ensemble Test (10 rounds)
 
 on:
   workflow_dispatch:
     inputs:
       rounds:
-        description: "Jumlah ronde pengujian (1-10)"
+        description: "Jumlah ronde pengujian"
         required: true
         default: "10"
 
@@ -14,10 +14,10 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout repository
+      - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup Node.js
+      - name: Setup Node
         uses: actions/setup-node@v4
         with:
           node-version: "20"
@@ -40,10 +40,11 @@ jobs:
           GEMINI_MODEL: gemini-3.8-flash
         run: node tests/run-gemini-test.js
 
-      - name: Upload test report
+      - name: Upload report
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: gemini-ensemble-test-report
           path: gemini-test/gemini-report.json
           if-no-files-found: warn
+          
