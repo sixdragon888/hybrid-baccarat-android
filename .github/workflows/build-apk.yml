@@ -1,89 +1,36 @@
-
-name: Build Hybrid Baccarat V4.3
+name: Build Hybrid Baccarat V44
 
 on:
   workflow_dispatch:
   push:
     branches: [ main, master ]
 
-permissions:
-  contents: read
-
 jobs:
   build:
     runs-on: ubuntu-latest
-
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Extract V4.3 source
-        shell: bash
+      - name: Install unzip
+        run: sudo apt-get update && sudo apt-get install -y unzip
+
+      - name: Replace V43 project with V44 source from uploaded ZIP
         run: |
-          ZIP_FILE="$(find . -maxdepth 1 -type f -name 'HYBRID_BACCARAT_V43_FINAL_SOURCE*.zip' | head -n 1)"
+          ZIP="HYBRID_BACCARAT_V44_72_ROUND_SOURCE.zip"
+          test -f "$ZIP" || { echo "ERROR: $ZIP tidak ditemukan di root repository"; exit 1; }
+          mkdir -p /tmp/v44-source
+          unzip -q "$ZIP" -d /tmp/v44-source
+          test -f /tmp/v44-source/HybridBaccaratAndroid/app/src/main/assets/index.html
+          cp -a /tmp/v44-source/HybridBaccaratAndroid/. .
+          grep -q 'V4.4' README_ID.txt
+          echo "V44 source aktif:"
+          grep -m1 'V4.4' README_ID.txt
 
-          if [ -z "$ZIP_FILE" ]; then
-            echo "ERROR: V4.3 source ZIP not found"
-            exit 1
-          fi
-
-          mkdir -p /tmp/hybrid-v43
-          unzip -q "$ZIP_FILE" -d /tmp/hybrid-v43
-
-          SOURCE_DIR="/tmp/hybrid-v43/HybridBaccaratAndroid"
-
-          test -f "$SOURCE_DIR/app/build.gradle"
-          test -f "$SOURCE_DIR/app/src/main/assets/index.html"
-
-          cp -a "$SOURCE_DIR/." .
-
-          echo "V4.3 source extracted successfully"
-
-      - name: Fix Java and Kotlin compatibility
-        shell: bash
+      - name: Run V44 JavaScript tests
         run: |
-          python3 - <<'PY'
-          from pathlib import Path
-
-          p = Path("app/build.gradle")
-          s = p.read_text()
-
-          if "sourceCompatibility JavaVersion.VERSION_17" not in s:
-              s = s.replace(
-                  "android {",
-                  """android {
-              compileOptions {
-                  sourceCompatibility JavaVersion.VERSION_17
-                  targetCompatibility JavaVersion.VERSION_17
-              }
-          """,
-                  1
-              )
-
-          if "jvmTarget = '17'" not in s:
-              marker = "android {"
-              pos = s.find(marker)
-              if pos == -1:
-                  raise SystemExit("android block not found")
-
-              start = pos + len(marker)
-              s = s[:start] + """
-              kotlinOptions {
-                  jvmTarget = '17'
-              }
-          """ + s[start:]
-
-          p.write_text(s)
-          print("Java and Kotlin targets set to 17")
-          PY
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-
-      - name: Run engine smoke tests
-        run: node tests/engine-smoke-test.js
+          node tests/engine-smoke-test.js
+          node tests/reference-72-test.js
 
       - name: Set up Java 17
         uses: actions/setup-java@v4
@@ -91,21 +38,17 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Gradle 8.7
+      - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
 
-      - name: Build V4.3 APK
+      - name: Build V44 debug APK
         run: gradle --no-daemon assembleDebug
 
-      - name: Verify APK
-        run: |
-          test -s app/build/outputs/apk/debug/app-debug.apk
-          echo "APK build verified"
-
-      - name: Upload APK artifact
+      - name: Upload V44 APK
         uses: actions/upload-artifact@v4
         with:
-          name: Hybrid-Baccarat-V43-APK
+          name: Hybrid-Baccarat-V44-72-Round-APK
           path: app/build/outputs/apk/debug/app-debug.apk
+          
