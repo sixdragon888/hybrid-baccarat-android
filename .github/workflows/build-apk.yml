@@ -12,20 +12,28 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install unzip
-        run: sudo apt-get update && sudo apt-get install -y unzip
-
-      - name: Replace V43 project with V44 source from uploaded ZIP
+      - name: Locate and extract V44 source ZIP
+        shell: bash
         run: |
-          ZIP="HYBRID_BACCARAT_V44_72_ROUND_SOURCE.zip"
-          test -f "$ZIP" || { echo "ERROR: $ZIP tidak ditemukan di root repository"; exit 1; }
+          set -euo pipefail
+          echo 'ZIP files committed in repository:'
+          find . -path './.git' -prune -o -type f -iname '*.zip' -print
+          ZIP="$(find . -path './.git' -prune -o -type f \( -iname 'HYBRID_BACCARAT_V44_72_ROUND_SOURCE*.zip' -o -iname '*V44*72*ROUND*SOURCE*.zip' \) -print -quit)"
+          if [ -z "$ZIP" ]; then
+            echo 'ERROR: Tidak ada ZIP V44 yang ter-commit di repository.'
+            echo 'Pastikan file ZIP sudah di-commit, bukan hanya dipilih di halaman upload.'
+            exit 1
+          fi
+          echo "Using source archive: $ZIP"
           mkdir -p /tmp/v44-source
           unzip -q "$ZIP" -d /tmp/v44-source
-          test -f /tmp/v44-source/HybridBaccaratAndroid/app/src/main/assets/index.html
-          cp -a /tmp/v44-source/HybridBaccaratAndroid/. .
-          grep -q 'V4.4' README_ID.txt
-          echo "V44 source aktif:"
-          grep -m1 'V4.4' README_ID.txt
+          PROJECT="/tmp/v44-source/HybridBaccaratAndroid"
+          test -f "$PROJECT/app/src/main/assets/index.html"
+          test -f "$PROJECT/app/build.gradle"
+          cp -a "$PROJECT"/. .
+          grep -q 'versionName .4.4.' app/build.gradle
+          echo 'V44 source extracted and installed.'
+          grep -nE 'sourceCompatibility|targetCompatibility|jvmTarget|versionName' app/build.gradle
 
       - name: Run V44 JavaScript tests
         run: |
