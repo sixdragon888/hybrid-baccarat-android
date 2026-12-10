@@ -1,0 +1,49 @@
+
+name: Gemini Ensemble Test
+
+on:
+  workflow_dispatch:
+    inputs:
+      rounds:
+        description: "Jumlah ronde pengujian (1-10)"
+        required: true
+        default: "10"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Extract test package
+        run: |
+          ZIP_FILE=$(find . -maxdepth 1 -type f -iname "GEMINI_ENSEMBLE_TEST_PACKAGE.zip" -print -quit)
+          if [ -z "$ZIP_FILE" ]; then
+            echo "Paket pengujian tidak ditemukan"
+            exit 1
+          fi
+          mkdir -p gemini-test
+          unzip -q "$ZIP_FILE" -d gemini-test
+
+      - name: Run Gemini test
+        working-directory: gemini-test
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          TEST_ROUNDS: ${{ inputs.rounds }}
+          GEMINI_MODEL: gemini-3.8-flash
+        run: node tests/run-gemini-test.js
+
+      - name: Upload test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gemini-ensemble-test-report
+          path: gemini-test/gemini-report.json
+          if-no-files-found: warn
